@@ -1,125 +1,124 @@
 name: Android CI
 
 on:
-push:
-pull_request:
+  push:
+  pull_request:
 
-workflow_dispatch:
-inputs:
-build_type:
-description: "Choose build type"
-required: true
-default: "debug"
-type: choice
-options:
-- debug
-- release
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Choose build type"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
 
 jobs:
+  BuildRelease:
+    if: |
+      (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release') ||
+      (github.event_name == 'push' && github.ref_name == 'main')
 
-BuildRelease:
-if: |
-(github.event_name == 'workflow_dispatch' && inputs.build_type == 'release') ||
-(github.event_name == 'push' && github.ref_name == 'main')
+    runs-on: ubuntu-22.04
 
-runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ["all", "arm", "arm64", "x86", "x86_64"]
 
-strategy:
-  fail-fast: false
-  matrix:
-    arch: ["all", "arm", "arm64", "x86", "x86_64"]
-
-env:
-  CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-
-steps:
-  - name: Checkout
-    uses: actions/checkout@v4
-
-  - name: Set build type
-    run: |
-      COMMIT_MSG="${{ github.event.head_commit.message || '' }}"
-      BUILD_TYPE="RELEASE"
-
-      if [[ "$COMMIT_MSG" == *"pre-release"* ]]; then
-        BUILD_TYPE="PRE_RELEASE"
-      elif [[ "$COMMIT_MSG" == *"release"* ]]; then
-        BUILD_TYPE="RELEASE"
-      fi
-
-      echo "ZL_BUILD_TYPE=${BUILD_TYPE}" >> "$GITHUB_ENV"
-
-  - name: Set up JDK 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: "temurin"
-      java-version: "17"
-
-  - name: Make Gradle executable
-    run: chmod +x gradlew
-
-  - name: Build JRE JAR files
-    run: |
-      mkdir -p out
-      ./gradlew jre_lwjgl3glfw:build --no-daemon
-
-  - name: Build Release ${{ matrix.arch }}
     env:
-      MOVTERY_KEYSTORE_PASSWORD: ${{ secrets.MOVTERY_KEYSTORE_PASSWORD }}
-    run: |
-      ./gradlew ZalithLauncher:assembleRelease \
-        -Darch=${{ matrix.arch }} \
-        --no-daemon
+      CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
 
-  - name: Upload Release ${{ matrix.arch }}
-    if: always()
-    uses: actions/upload-artifact@v4
-    with:
-      name: ZalithLauncher-Release-${{ matrix.arch }}
-      path: ZalithLauncher/build/outputs/apk/release/*
-      if-no-files-found: warn
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-BuildDebug:
-if: |
-(github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug') ||
-github.event_name == 'pull_request' ||
-(github.event_name == 'push' && github.ref_name != 'main')
+      - name: Set build type
+        run: |
+          COMMIT_MSG="${{ github.event.head_commit.message || '' }}"
+          BUILD_TYPE="RELEASE"
 
-runs-on: ubuntu-22.04
+          if [[ "$COMMIT_MSG" == *"pre-release"* ]]; then
+            BUILD_TYPE="PRE_RELEASE"
+          elif [[ "$COMMIT_MSG" == *"release"* ]]; then
+            BUILD_TYPE="RELEASE"
+          fi
 
-strategy:
-  fail-fast: false
-  matrix:
-    arch: ["all", "arm", "arm64", "x86", "x86_64"]
+          echo "ZL_BUILD_TYPE=${BUILD_TYPE}" >> "$GITHUB_ENV"
 
-steps:
-  - name: Checkout
-    uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
 
-  - name: Set up JDK 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: "temurin"
-      java-version: "17"
+      - name: Make Gradle executable
+        run: chmod +x gradlew
 
-  - name: Make Gradle executable
-    run: chmod +x gradlew
+      - name: Build JRE JAR files
+        run: |
+          mkdir -p out
+          ./gradlew jre_lwjgl3glfw:build --no-daemon
 
-  - name: Build JRE JAR files
-    run: |
-      mkdir -p out
-      ./gradlew jre_lwjgl3glfw:build --no-daemon
+      - name: Build Release ${{ matrix.arch }}
+        env:
+          MOVTERY_KEYSTORE_PASSWORD: ${{ secrets.MOVTERY_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew ZalithLauncher:assembleRelease \
+            -Darch=${{ matrix.arch }} \
+            --no-daemon
 
-  - name: Build Debug ${{ matrix.arch }}
-    run: |
-      ./gradlew ZalithLauncher:assembleDebug \
-        -Darch=${{ matrix.arch }} \
-        --no-daemon
+      - name: Upload Release ${{ matrix.arch }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZalithLauncher-Release-${{ matrix.arch }}
+          path: ZalithLauncher/build/outputs/apk/release/*
+          if-no-files-found: warn
 
-  - name: Upload Debug ${{ matrix.arch }}
-    if: always()
-    uses: actions/upload-artifact@v4
-    with:
-      name: ZalithLauncher-Debug-${{ matrix.arch }}
-      path: ZalithLauncher/build/outputs/apk/debug/*
-      if-no-files-found: warn
+  BuildDebug:
+    if: |
+      (github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug') ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && github.ref_name != 'main')
+
+    runs-on: ubuntu-22.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ["all", "arm", "arm64", "x86", "x86_64"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Make Gradle executable
+        run: chmod +x gradlew
+
+      - name: Build JRE JAR files
+        run: |
+          mkdir -p out
+          ./gradlew jre_lwjgl3glfw:build --no-daemon
+
+      - name: Build Debug ${{ matrix.arch }}
+        run: |
+          ./gradlew ZalithLauncher:assembleDebug \
+            -Darch=${{ matrix.arch }} \
+            --no-daemon
+
+      - name: Upload Debug ${{ matrix.arch }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZalithLauncher-Debug-${{ matrix.arch }}
+          path: ZalithLauncher/build/outputs/apk/debug/*
+          if-no-files-found: warn
